@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>阿明師鑊氣熱炒 | 線上點餐系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            light: '#ffedd5',
+                            DEFAULT: '#ea580c', // 橘紅色系，適合餐飲
+                            dark: '#c2410c',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            scroll-behavior: smooth;
+        }
+
+        /* 隱藏捲軸但保留滾動功能 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 購物車側邊欄動畫 */
+        .cart-slide-enter {
+            transform: translateX(100%);
+        }
+        .cart-slide-enter-active {
+            transform: translateX(0);
+            transition: transform 300ms ease-in-out;
+        }
+        .cart-slide-exit {
+            transform: translateX(0);
+        }
+        .cart-slide-exit-active {
+            transform: translateX(100%);
+            transition: transform 300ms ease-in-out;
+        }
+
+        /* 載入動畫 */
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #ea580c;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800">
+
+    <nav class="bg-white shadow-md fixed w-full z-40 top-0">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center cursor-pointer" onclick="window.scrollTo(0,0)">
+                    <i class="fa-solid fa-fire-burner text-brand text-2xl mr-2"></i>
+                    <span class="font-bold text-xl tracking-wider">阿明師<span class="text-brand">鑊氣熱炒</span></span>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button id="cart-btn" class="relative p-2 text-gray-600 hover:text-brand transition-colors" onclick="toggleCart()">
+                        <i class="fa-solid fa-cart-shopping text-2xl"></i>
+                        <span id="cart-badge" class="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-red-600 rounded-full hidden">0</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <header class="pt-16">
+        <div class="relative bg-gray-900 h-64 sm:h-80 lg:h-96 w-full flex items-center justify-center overflow-hidden">
+            <img src="https://images.unsplash.com/photo-1552611052-33e04de081de?auto=format&fit=crop&w=1920&q=80" alt="炒菜" class="absolute w-full h-full object-cover opacity-40">
+            <div class="relative z-10 text-center px-4">
+                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black text-white mb-4 drop-shadow-lg">大火爆炒，鑊氣十足</h1>
+                <p class="text-lg sm:text-xl text-gray-200 mb-6 drop-shadow-md">嚴選新鮮食材，傳承正宗台式風味</p>
+                <a href="#menu-section" class="bg-brand hover:bg-brand-dark text-white font-bold py-3 px-8 rounded-full shadow-lg transition-transform transform hover:scale-105 inline-block">
+                    立即點餐
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <main id="menu-section" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <h2 class="text-3xl font-bold text-center mb-8"><i class="fa-solid fa-utensils text-brand mr-3"></i>美味菜單</h2>
+        
+        <div class="flex overflow-x-auto no-scrollbar space-x-4 mb-8 pb-2 justify-start sm:justify-center" id="category-filters">
+            </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="menu-grid">
+            </div>
+    </main>
+
+    <footer class="bg-gray-800 text-gray-300 py-8 text-center">
+        <p class="mb-2"><i class="fa-solid fa-location-dot mr-2"></i>台南市東區美食路100號</p>
+        <p class="mb-2"><i class="fa-solid fa-phone mr-2"></i>06-123-4567</p>
+        <p class="mb-4"><i class="fa-solid fa-clock mr-2"></i>營業時間: 17:00 - 01:00</p>
+        <p class="text-sm text-gray-500">&copy; 2026 阿明師鑊氣熱炒 版權所有. 僅供展示用途。</p>
+    </footer>
+
+    <div id="cart-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden transition-opacity" onclick="toggleCart()"></div>
+    <div id="cart-panel" class="fixed inset-y-0 right-0 max-w-md w-full bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-300 ease-in-out flex flex-col">
+        <div class="px-6 py-4 border-b flex justify-between items-center bg-gray-50">
+            <h2 class="text-xl font-bold text-gray-800"><i class="fa-solid fa-basket-shopping text-brand mr-2"></i>您的點餐</h2>
+            <button onclick="toggleCart()" class="text-gray-500 hover:text-red-500 text-2xl">&times;</button>
+        </div>
+        
+        <div id="cart-items" class="flex-1 overflow-y-auto p-6 space-y-4">
+            <div class="text-center text-gray-400 mt-10" id="empty-cart-msg">
+                <i class="fa-solid fa-cart-arrow-down text-4xl mb-3"></i>
+                <p>購物車是空的，快去點些美食吧！</p>
+            </div>
+        </div>
+
+        <div class="border-t p-6 bg-gray-50">
+            <div class="flex justify-between items-center mb-4">
+                <span class="text-lg text-gray-600">總計金額</span>
+                <span class="text-2xl font-bold text-brand" id="cart-total">NT$ 0</span>
+            </div>
+            <button id="checkout-btn" class="w-full bg-brand hover:bg-brand-dark text-white font-bold py-3 rounded-lg shadow-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed" onclick="openCheckout()" disabled>
+                前往結帳
+            </button>
+        </div>
+    </div>
+
+    <div id="checkout-overlay" class="fixed inset-0 bg-black bg-opacity-60 z-[60] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden transform scale-95 opacity-0 transition-all duration-300" id="checkout-modal">
+            
+            <div class="bg-brand px-6 py-4 flex justify-between items-center text-white">
+                <h3 class="text-xl font-bold"><i class="fa-solid fa-wallet mr-2"></i>結帳付款</h3>
+                <button onclick="closeCheckout()" class="text-white hover:text-gray-200 text-2xl">&times;</button>
+            </div>
+
+            <form id="payment-form" class="p-6" onsubmit="processPayment(event)">
+                <div class="mb-5">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">用餐方式</label>
+                    <div class="flex space-x-4">
+                        <label class="flex-1 border rounded-lg p-3 flex items-center cursor-pointer hover:bg-gray-50 has-[:checked]:border-brand has-[:checked]:bg-brand-light">
+                            <input type="radio" name="dining-type" value="dine-in" class="mr-2 text-brand focus:ring-brand" checked onchange="toggleTableInput(true)">
+                            <span>內用</span>
+                        </label>
+                        <label class="flex-1 border rounded-lg p-3 flex items-center cursor-pointer hover:bg-gray-50 has-[:checked]:border-brand has-[:checked]:bg-brand-light">
+                            <input type="radio" name="dining-type" value="takeaway" class="mr-2 text-brand focus:ring-brand" onchange="toggleTableInput(false)">
+                            <span>外帶</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="mb-5" id="table-number-container">
+                    <label for="table-number" class="block text-sm font-medium text-gray-700 mb-2">桌號 (必填)</label>
+                    <input type="number" id="table-number" required min="1" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-brand focus:ring focus:ring-brand focus:ring-opacity-50 p-2 border" placeholder="請輸入您的桌號">
+                </div>
+
+                <div class="mb-6">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">付款方式</label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <label class="border rounded-lg p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 has-[:checked]:border-brand has-[:checked]:bg-brand-light text-center">
+                            <input type="radio" name="payment-method" value="cash" class="sr-only" checked>
+                            <i class="fa-solid fa-money-bill-wave text-xl text-green-600 mb-1"></i>
+                            <span class="text-sm font-medium">現金結帳</span>
+                        </label>
+                        <label class="border rounded-lg p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 has-[:checked]:border-brand has-[:checked]:bg-brand-light text-center">
+                            <input type="radio" name="payment-method" value="credit-card" class="sr-only">
+                            <i class="fa-solid fa-credit-card text-xl text-blue-600 mb-1"></i>
+                            <span class="text-sm font-medium">信用卡</span>
+                        </label>
+                        <label class="border rounded-lg p-3 flex flex-col items-center justify-center cursor-pointer hover:bg-gray-50 has-[:checked]:border-brand has-[:checked]:bg-brand-light text-center">
+                            <input type="radio" name="payment-method" value="line-pay" class="sr-only">
+                            <i class="fa-brands fa-line text-xl text-green-500 mb-1"></i>
+                            <span class="text-sm font-medium">LINE Pay</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="border-t pt-4 mb-6">
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-600">應付總額</span>
+                        <span class="text-2xl font-bold text-red-600" id="checkout-total">NT$ 0</span>
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full bg-brand hover:bg-brand-dark text-white font-bold py-3 px-4 rounded-lg shadow-md transition-colors flex justify-center items-center">
+                    <span id="btn-text">確認付款</span>
+                    <div id="btn-loader" class="loader hidden w-6 h-6 border-2 border-t-white border-white/30 ml-2"></div>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div id="success-overlay" class="fixed inset-0 bg-black bg-opacity-70 z-[70] hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-xl shadow-2xl p-8 text-center max-w-sm w-full transform scale-95 opacity-0 transition-all duration-300" id="success-modal">
+            <div class="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <i class="fa-solid fa-check text-4xl text-green-500"></i>
+            </div>
+            <h3 class="text-2xl font-bold text-gray-800 mb-2">點餐成功！</h3>
+            <p class="text-gray-600 mb-6" id="success-message">廚房已收到您的訂單，請稍候片刻。</p>
+            <button onclick="closeSuccess()" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-2 px-6 rounded-lg w-full transition-colors">
+                返回首頁
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 模擬數據 (Menu Data) ---
+        const categories = [
+            { id: 'all', name: '全部餐點' },
+            { id: 'stir-fry', name: '招牌熱炒' },
+            { id: 'main', name: '飽食飯麵' },
+            { id: 'soup', name: '暖胃湯品' },
+            { id: 'drinks', name: '冰涼酒水' }
+        ];
+
+        const menuItems = [
+            { id: 1, name: '蔥爆牛肉', price: 180, category: 'stir-fry', img: 'https://d3l76hx23vw40a.cloudfront.net/recipe/bk164-008.jpg', desc: '鮮嫩牛肉搭配大蔥，大火快炒香氣四溢。' },
+            { id: 2, name: '宮保雞丁', price: 160, category: 'stir-fry', img: 'https://d3l76hx23vw40a.cloudfront.net/recipe/webp/gy47-040.webp', desc: '香辣過癮，花生點綴口感豐富。' },
+            { id: 3, name: '客家小炒', price: 150, category: 'stir-fry', img: 'https://d3l76hx23vw40a.cloudfront.net/recipe/whk058-097.jpg', desc: '魷魚、豬肉與芹菜的經典絕妙組合。' },
+            { id: 4, name: '金沙豆腐', price: 140, category: 'stir-fry', img: 'https://assets.unileversolutions.com/recipes-v2/232937.jpg', desc: '外酥內嫩的豆腐裹滿濃郁鹹蛋黃。' },
+            { id: 5, name: '肉絲蛋炒飯', price: 90, category: 'main', img: 'https://tokyo-kitchen.icook.network/uploads/recipe/cover/292486/de4ec552170c5acd.jpg', desc: '粒粒分明，簡單卻考驗功力的美味。' },
+            { id: 6, name: '什錦炒麵', price: 100, category: 'main', img: 'https://tokyo-kitchen.icook.network/uploads/recipe/cover/34592/7f9797e4e7766042.jpg', desc: '豐富海鮮與肉絲，吸滿湯汁的油麵。' },
+            { id: 7, name: '蛤蜊肚片湯', price: 120, category: 'soup', img: 'https://tokyo-kitchen.icook.network/uploads/recipe/cover/231594/c2aecf5b2249d90d.jpg', desc: '清甜蛤蜊搭配軟嫩肚片，暖胃首選。' },
+            { id: 8, name: '剝皮辣椒雞湯', price: 180, category: 'soup', img: 'https://tokyo-kitchen.icook.network/uploads/step/cover/2225180/5cb210dd77cfff1e.jpg', desc: '微辣回甘，湯頭濃郁層次豐富。' },
+            { id: 9, name: '經典台灣啤酒', price: 60, category: 'drinks', img: 'https://upload.wikimedia.org/wikipedia/commons/9/9d/Gold_Medal_Taiwan_Beer_aluminium_can_500ml_20080407.jpg', desc: '吃熱炒怎麼能少了冰涼的台啤！ (600ml)' },
+            { id: 10, name: '冷泡烏龍茶', price: 50, category: 'drinks', img: 'https://cs-a.ecimg.tw/items/DBAB1WA39668707/000002_1661615445.jpg', desc: '解膩無糖好茶。' },
+        ];
+
+        // --- 狀態管理 (State) ---
+        let cart = [];
+        let currentFilter = 'all';
+
+        // --- 初始化 ---
+        document.addEventListener('DOMContentLoaded', () => {
+            renderFilters();
+            renderMenu();
+        });
+
+        // --- 渲染分類標籤 ---
+        function renderFilters() {
+            const container = document.getElementById('category-filters');
+            container.innerHTML = categories.map(cat => `
+                <button onclick="setFilter('${cat.id}')" 
+                        class="whitespace-nowrap px-5 py-2 rounded-full font-medium transition-colors border 
+                        ${currentFilter === cat.id ? 'bg-brand text-white border-brand' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-100'}">
+                    ${cat.name}
+                </button>
+            `).join('');
+        }
+
+        function setFilter(id) {
+            currentFilter = id;
+            renderFilters();
+            renderMenu();
+        }
+
+        // --- 渲染菜單 ---
+        function renderMenu() {
+            const container = document.getElementById('menu-grid');
+            const filteredItems = currentFilter === 'all' 
+                ? menuItems 
+                : menuItems.filter(item => item.category === currentFilter);
+
+            container.innerHTML = filteredItems.map(item => `
+                <div class="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow overflow-hidden border border-gray-100 flex flex-col">
+                    <div class="h-48 overflow-hidden relative">
+                        <img src="${item.img}" alt="${item.name}" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110">
+                        <div class="absolute top-2 right-2 bg-white px-2 py-1 rounded text-xs font-bold text-brand shadow">
+                            ${categories.find(c=>c.id === item.category).name}
+                        </div>
+                    </div>
+                    <div class="p-5 flex-1 flex flex-col">
+                        <div class="flex justify-between items-start mb-2">
+                            <h3 class="text-xl font-bold text-gray-800">${item.name}</h3>
+                            <span class="text-lg font-bold text-brand">NT$${item.price}</span>
+                        </div>
+                        <p class="text-gray-500 text-sm mb-4 flex-1 line-clamp-2">${item.desc}</p>
+                        <button onclick="addToCart(${item.id})" class="w-full bg-brand-light hover:bg-brand text-brand hover:text-white border border-brand font-medium py-2 rounded-lg transition-colors flex justify-center items-center group">
+                            <i class="fa-solid fa-plus mr-2 group-hover:rotate-90 transition-transform"></i> 加入購物車
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // --- 購物車邏輯 ---
+        function addToCart(itemId) {
+            const item = menuItems.find(i => i.id === itemId);
+            const existingItem = cart.find(i => i.id === itemId);
+
+            if (existingItem) {
+                existingItem.quantity += 1;
+            } else {
+                cart.push({ ...item, quantity: 1 });
+            }
+
+            // 視覺回饋 (按鈕動畫)
+            showToast(`已將 ${item.name} 加入購物車`);
+            updateCartUI();
+        }
+
+        function updateQuantity(itemId, delta) {
+            const item = cart.find(i => i.id === itemId);
+            if (item) {
+                item.quantity += delta;
+                if (item.quantity <= 0) {
+                    cart = cart.filter(i => i.id !== itemId);
+                }
+                updateCartUI();
+            }
+        }
+
+        function updateCartUI() {
+            // 更新 Badge
+            const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+            const badge = document.getElementById('cart-badge');
+            if (totalItems > 0) {
+                badge.innerText = totalItems;
+                badge.classList.remove('hidden');
+                // 增加一點跳動動畫
+                badge.classList.add('animate-bounce');
+                setTimeout(() => badge.classList.remove('animate-bounce'), 1000);
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            // 更新側邊欄內容
+            const cartContainer = document.getElementById('cart-items');
+            const emptyMsg = document.getElementById('empty-cart-msg');
+            const checkoutBtn = document.getElementById('checkout-btn');
+            
+            if (cart.length === 0) {
+                cartContainer.innerHTML = '';
+                cartContainer.appendChild(emptyMsg);
+                emptyMsg.style.display = 'block';
+                checkoutBtn.disabled = true;
+                document.getElementById('cart-total').innerText = 'NT$ 0';
+                return;
+            }
+
+            emptyMsg.style.display = 'none';
+            checkoutBtn.disabled = false;
+
+            cartContainer.innerHTML = cart.map(item => `
+                <div class="flex items-center gap-4 bg-white p-3 rounded-lg border shadow-sm">
+                    <img src="${item.img}" class="w-16 h-16 object-cover rounded-md">
+                    <div class="flex-1">
+                        <h4 class="font-bold text-gray-800">${item.name}</h4>
+                        <div class="text-brand font-medium">NT$${item.price}</div>
+                    </div>
+                    <div class="flex items-center bg-gray-100 rounded-lg p-1">
+                        <button onclick="updateQuantity(${item.id}, -1)" class="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-white hover:shadow rounded"><i class="fa-solid fa-minus text-xs"></i></button>
+                        <span class="w-8 text-center font-medium">${item.quantity}</span>
+                        <button onclick="updateQuantity(${item.id}, 1)" class="w-8 h-8 flex items-center justify-center text-gray-600 hover:bg-white hover:shadow rounded"><i class="fa-solid fa-plus text-xs"></i></button>
+                    </div>
+                </div>
+            `).join('');
+
+            // 更新總價
+            const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+            document.getElementById('cart-total').innerText = `NT$ ${totalPrice}`;
+            document.getElementById('checkout-total').innerText = `NT$ ${totalPrice}`; // 同步更新結帳畫面的總價
+        }
+
+        // --- UI 控制 (Modals) ---
+        let isCartOpen = false;
+        function toggleCart() {
+            const panel = document.getElementById('cart-panel');
+            const overlay = document.getElementById('cart-overlay');
+            
+            isCartOpen = !isCartOpen;
+            
+            if (isCartOpen) {
+                overlay.classList.remove('hidden');
+                // 為了過場動畫順暢，用 setTimeout
+                setTimeout(() => {
+                    panel.classList.remove('translate-x-full');
+                }, 10);
+            } else {
+                panel.classList.add('translate-x-full');
+                setTimeout(() => {
+                    overlay.classList.add('hidden');
+                }, 300);
+            }
+        }
+
+        function openCheckout() {
+            toggleCart(); // 關閉購物車
+            
+            const overlay = document.getElementById('checkout-overlay');
+            const modal = document.getElementById('checkout-modal');
+            
+            overlay.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('scale-95', 'opacity-0');
+                modal.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeCheckout() {
+            const overlay = document.getElementById('checkout-overlay');
+            const modal = document.getElementById('checkout-modal');
+            
+            modal.classList.remove('scale-100', 'opacity-100');
+            modal.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, 300);
+        }
+
+        // 處理內用/外帶選項變更
+        function toggleTableInput(isDineIn) {
+            const container = document.getElementById('table-number-container');
+            const input = document.getElementById('table-number');
+            if (isDineIn) {
+                container.style.display = 'block';
+                input.required = true;
+            } else {
+                container.style.display = 'none';
+                input.required = false;
+                input.value = '';
+            }
+        }
+
+        // --- 結帳處理 (Mock) ---
+        function processPayment(e) {
+            e.preventDefault();
+            
+            // 取得表單資料
+            const form = e.target;
+            const diningType = form.elements['dining-type'].value;
+            const tableNo = form.elements['table-number'].value;
+            const paymentMethod = form.elements['payment-method'].value;
+            
+            // UI 狀態：載入中
+            const btn = form.querySelector('button[type="submit"]');
+            const btnText = document.getElementById('btn-text');
+            const loader = document.getElementById('btn-loader');
+            
+            btn.disabled = true;
+            btn.classList.add('opacity-75');
+            btnText.innerText = '處理中...';
+            loader.classList.remove('hidden');
+
+            // 模擬 API 延遲 (2秒)
+            setTimeout(() => {
+                closeCheckout();
+                
+                // 重設按鈕狀態
+                btn.disabled = false;
+                btn.classList.remove('opacity-75');
+                btnText.innerText = '確認付款';
+                loader.classList.add('hidden');
+
+                // 準備成功訊息
+                let msg = '';
+                if (diningType === 'dine-in') {
+                    msg = `已成功為您送出訂單！請在 <b>${tableNo}桌</b> 稍候，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
+                } else {
+                    msg = `外帶訂單已成立！請留意叫號，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
+                }
+                document.getElementById('success-message').innerHTML = msg;
+
+                // 清空購物車
+                cart = [];
+                updateCartUI();
+                
+                // 顯示成功畫面
+                openSuccess();
+
+            }, 2000);
+        }
+
+        function getPaymentMethodName(val) {
+            if(val === 'cash') return '櫃檯現金';
+            if(val === 'credit-card') return '信用卡已扣款';
+            if(val === 'line-pay') return 'LINE Pay 已付款';
+            return val;
+        }
+
+        function openSuccess() {
+            const overlay = document.getElementById('success-overlay');
+            const modal = document.getElementById('success-modal');
+            
+            overlay.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('scale-95', 'opacity-0');
+                modal.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeSuccess() {
+            const overlay = document.getElementById('success-overlay');
+            const modal = document.getElementById('success-modal');
+            
+            modal.classList.remove('scale-100', 'opacity-100');
+            modal.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+            }, 300);
+        }
+
+        // --- 簡易 Toast 提示 ---
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-5 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-lg z-[100] transition-opacity duration-300';
+            toast.innerHTML = `<i class="fa-solid fa-check-circle text-green-400 mr-2"></i>${message}`;
+            document.body.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 2000);
+        }
+
+    </script>
+</body>
+</html>
