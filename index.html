@@ -224,6 +224,98 @@
         </div>
     </div>
 
+    <!-- =====================================================
+         Supabase 訂單處理與通知模組
+         ===================================================== -->
+    <script type="module">
+        import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+        // ─────────────────────────────────────────────────────
+        //  🔧 Supabase 設定區
+        // ─────────────────────────────────────────────────────
+        const SUPABASE_URL = 'https://vyyhkqqogfhpqkifsqfc.supabase.co';
+        const SUPABASE_KEY = 'sb_publishable_gKWDxUgLkaWyuUYTx4M9SA_FGqkE0-i';
+        const ORDERS_TABLE = 'ai_orders';   // 訂單資料表名稱
+
+        // ─────────────────────────────────────────────────────
+        //  🔔 訂單通知設定：每一種通知對應一個 Supabase Edge Function
+        //  真正的密鑰（Telegram Bot Token / Resend API Key / LINE Channel Access Token）
+        //  一律只存放在 Edge Function 的環境變數（Secrets）中，不會出現在前端。
+        //  不需要的通知管道，設為 null 即可跳過。
+        // ─────────────────────────────────────────────────────
+        const NOTIFY_FUNCTIONS = {
+            telegram: 'telegram-notify',
+            resend:   'resend-notify',
+            line:     'line-notify'
+        };
+
+        const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        /**
+         * 送出訂單並寫入 Supabase
+         * @param {Object} orderDetails - 訂單的額外欄位（依你的表單自由決定，例如
+         *                                 dining_type / table_number / payment_method，
+         *                                 或另一個網站的 customer_name / customer_phone 等）
+         * @param {Array}  cartItems    - 購物車項目陣列 [{ id, name, price, quantity }, ...]
+         * @returns {Promise<{success: boolean, data?: any, error?: any}>}
+         */
+        async function submitOrder(orderDetails, cartItems) {
+            const totalAmount = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+
+            // ── 組裝寫入 Supabase 的資料結構 ──
+            const orderRecord = {
+                ...orderDetails,
+                items: cartItems.map(i => ({
+                    product_id: i.id,
+                    name:       i.name,
+                    price:      i.price,
+                    quantity:   i.quantity,
+                    subtotal:   i.price * i.quantity
+                })),
+                total_amount: totalAmount,
+                status:       'pending',   // 訂單狀態：pending / confirmed / completed
+                created_at:   new Date().toISOString()
+            };
+
+            try {
+                const { data, error } = await supabase
+                    .from(ORDERS_TABLE)
+                    .insert([orderRecord])
+                    .select();
+
+                if (error) throw error;
+
+                console.log('✅ 訂單已寫入 Supabase：', data);
+
+                // ===== 平行發送通知：Telegram / Resend / LINE =====
+                // 任一管道失敗都不影響訂單本身已成功寫入，也不影響其他管道。
+                const savedOrder = (data && data[0]) ? data[0] : orderRecord;
+                notifyAll(savedOrder);
+
+                return { success: true, data };
+
+            } catch (err) {
+                console.error('❌ Supabase 寫入失敗：', err);
+                return { success: false, error: err };
+            }
+        }
+
+        function notifyAll(orderPayload) {
+            Object.entries(NOTIFY_FUNCTIONS).forEach(([channel, functionName]) => {
+                if (!functionName) return; // 該管道未設定，跳過
+                supabase.functions.invoke(functionName, { body: orderPayload })
+                    .then(({ error }) => {
+                        if (error) console.warn(`⚠️ [${channel}] 通知發送失敗：`, error);
+                        else console.log(`✅ [${channel}] 通知已發送`);
+                    })
+                    .catch((err) => console.warn(`⚠️ [${channel}] 通知發送失敗：`, err));
+            });
+        }
+
+        // 掛載到 window，讓下方的一般 <script>（非 module）可以呼叫
+        window.submitOrder = submitOrder;
+    </script>
+
     <script>
         // --- 模擬數據 (Menu Data) ---
         const categories = [
@@ -443,53 +535,64 @@
             }
         }
 
-        // --- 結帳處理 (Mock) ---
-        function processPayment(e) {
+        // --- 結帳處理（寫入 Supabase + 發送通知） ---
+        async function processPayment(e) {
             e.preventDefault();
-            
+
             // 取得表單資料
             const form = e.target;
             const diningType = form.elements['dining-type'].value;
             const tableNo = form.elements['table-number'].value;
             const paymentMethod = form.elements['payment-method'].value;
-            
+
             // UI 狀態：載入中
             const btn = form.querySelector('button[type="submit"]');
             const btnText = document.getElementById('btn-text');
             const loader = document.getElementById('btn-loader');
-            
+
             btn.disabled = true;
             btn.classList.add('opacity-75');
             btnText.innerText = '處理中...';
             loader.classList.remove('hidden');
 
-            // 模擬 API 延遲 (2秒)
-            setTimeout(() => {
-                closeCheckout();
-                
-                // 重設按鈕狀態
-                btn.disabled = false;
-                btn.classList.remove('opacity-75');
-                btnText.innerText = '確認付款';
-                loader.classList.add('hidden');
+            // 組裝訂單額外欄位（配合本頁表單的資料結構）
+            const orderDetails = {
+                dining_type:    diningType,
+                table_number:   diningType === 'dine-in' ? Number(tableNo) : null,
+                payment_method: paymentMethod
+            };
 
-                // 準備成功訊息
-                let msg = '';
-                if (diningType === 'dine-in') {
-                    msg = `已成功為您送出訂單！請在 <b>${tableNo}桌</b> 稍候，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
-                } else {
-                    msg = `外帶訂單已成立！請留意叫號，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
-                }
-                document.getElementById('success-message').innerHTML = msg;
+            // 呼叫 Supabase：寫入訂單 + 平行發送 Telegram / Resend / LINE 通知
+            const result = await window.submitOrder(orderDetails, cart);
 
-                // 清空購物車
-                cart = [];
-                updateCartUI();
-                
-                // 顯示成功畫面
-                openSuccess();
+            // 重設按鈕狀態
+            btn.disabled = false;
+            btn.classList.remove('opacity-75');
+            btnText.innerText = '確認付款';
+            loader.classList.add('hidden');
 
-            }, 2000);
+            if (!result.success) {
+                alert(`訂單送出失敗，請稍後再試。\n（${result.error?.message || '未知錯誤'}）`);
+                return;
+            }
+
+            closeCheckout();
+
+            // 準備成功訊息
+            let msg = '';
+            if (diningType === 'dine-in') {
+                msg = `已成功為您送出訂單！請在 <b>${tableNo}桌</b> 稍候，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
+            } else {
+                msg = `外帶訂單已成立！請留意叫號，<br>付款方式：${getPaymentMethodName(paymentMethod)}`;
+            }
+            document.getElementById('success-message').innerHTML = msg;
+
+            // 清空購物車
+            cart = [];
+            updateCartUI();
+
+            // 顯示成功畫面
+            openSuccess();
         }
 
         function getPaymentMethodName(val) {
