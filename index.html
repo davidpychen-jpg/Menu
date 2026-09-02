@@ -2,8 +2,39 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>阿明師鑊氣熱炒 | 線上點餐系統</title>
+
+    <!-- ===================== PWA 設定 ===================== -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#ea580c">
+    <meta name="background_color" content="#ffedd5">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="阿明師熱炒">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192x192.png">
+    <link rel="apple-touch-icon" href="icons/icon-180x180.png">
+
+    <!-- ===================== GA4 追蹤碼 ===================== -->
+    <!-- GA4 評估 ID：G-S5N841DPDT -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-S5N841DPDT"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){ dataLayer.push(arguments); }
+        gtag('js', new Date());
+        gtag('config', 'G-S5N841DPDT');
+
+        // 安全呼叫 gtag 的小工具，避免廣告攔截器擋掉 gtag.js 時噴錯
+        function gaEvent(eventName, params) {
+            try {
+                if (typeof gtag === 'function') gtag('event', eventName, params);
+            } catch (e) {
+                console.warn('GA4 事件發送失敗：', eventName, e);
+            }
+        }
+    </script>
+
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
@@ -375,7 +406,7 @@
                 : menuItems.filter(item => item.category === currentFilter);
 
             container.innerHTML = filteredItems.map(item => `
-                <div class="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow overflow-hidden border border-gray-100 flex flex-col">
+                <div class="bg-white rounded-xl shadow-sm hover:shadow-md transition-shadow overflow-hidden border border-gray-100 flex flex-col menu-item-card" data-item-id="${item.id}">
                     <div class="h-48 overflow-hidden relative">
                         <img src="${item.img}" alt="${item.name}" class="w-full h-full object-cover transition-transform duration-500 hover:scale-110">
                         <div class="absolute top-2 right-2 bg-white px-2 py-1 rounded text-xs font-bold text-brand shadow">
@@ -394,8 +425,45 @@
                     </div>
                 </div>
             `).join('');
+
+            observeMenuItemsForViewEvent(filteredItems);
         }
 
+        // --- GA4：商品卡片進入視窗時觸發 view_item（每個品項只觸發一次） ---
+        let menuItemObserver = null;
+        function observeMenuItemsForViewEvent(items) {
+            if (menuItemObserver) menuItemObserver.disconnect();
+
+            menuItemObserver = new IntersectionObserver((entries, observer) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting) {
+                        const itemId = Number(entry.target.dataset.itemId);
+                        const item = items.find(i => i.id === itemId);
+                        if (item) {
+                            gaEvent('view_item', {
+                                currency: 'TWD',
+                                value: item.price,
+                                items: [toGAItem(item)]
+                            });
+                        }
+                        observer.unobserve(entry.target);
+                    }
+                });
+            }, { threshold: 0.5 });
+
+            document.querySelectorAll('.menu-item-card').forEach(card => menuItemObserver.observe(card));
+        }
+
+        // --- GA4：把商品物件轉換成 GA4 電子商務事件所需的 item 格式 ---
+        function toGAItem(item) {
+            return {
+                item_id: String(item.id),
+                item_name: item.name,
+                item_category: item.category,
+                price: item.price,
+                quantity: item.quantity || 1
+            };
+        }
         // --- 購物車邏輯 ---
         function addToCart(itemId) {
             const item = menuItems.find(i => i.id === itemId);
@@ -407,6 +475,13 @@
                 cart.push({ ...item, quantity: 1 });
             }
 
+            // GA4：加入購物車
+            gaEvent('add_to_cart', {
+                currency: 'TWD',
+                value: item.price,
+                items: [toGAItem({ ...item, quantity: 1 })]
+            });
+
             // 視覺回饋 (按鈕動畫)
             showToast(`已將 ${item.name} 加入購物車`);
             updateCartUI();
@@ -415,6 +490,15 @@
         function updateQuantity(itemId, delta) {
             const item = cart.find(i => i.id === itemId);
             if (item) {
+                // GA4：數量減少視為從購物車移出（減少的這 1 件）
+                if (delta < 0) {
+                    gaEvent('remove_from_cart', {
+                        currency: 'TWD',
+                        value: item.price,
+                        items: [toGAItem({ ...item, quantity: 1 })]
+                    });
+                }
+
                 item.quantity += delta;
                 if (item.quantity <= 0) {
                     cart = cart.filter(i => i.id !== itemId);
@@ -478,6 +562,11 @@
             document.getElementById('checkout-total').innerText = `NT$ ${totalPrice}`; // 同步更新結帳畫面的總價
         }
 
+        // --- 小工具：計算購物車目前總金額 ---
+        function getCartTotal() {
+            return cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+        }
+
         // --- UI 控制 (Modals) ---
         let isCartOpen = false;
         function toggleCart() {
@@ -492,6 +581,15 @@
                 setTimeout(() => {
                     panel.classList.remove('translate-x-full');
                 }, 10);
+
+                // GA4：查看購物車
+                if (cart.length > 0) {
+                    gaEvent('view_cart', {
+                        currency: 'TWD',
+                        value: getCartTotal(),
+                        items: cart.map(toGAItem)
+                    });
+                }
             } else {
                 panel.classList.add('translate-x-full');
                 setTimeout(() => {
@@ -511,6 +609,13 @@
                 modal.classList.remove('scale-95', 'opacity-0');
                 modal.classList.add('scale-100', 'opacity-100');
             }, 10);
+
+            // GA4：開始結帳
+            gaEvent('begin_checkout', {
+                currency: 'TWD',
+                value: getCartTotal(),
+                items: cart.map(toGAItem)
+            });
         }
 
         function closeCheckout() {
@@ -548,6 +653,18 @@
             const tableNo = form.elements['table-number'].value;
             const paymentMethod = form.elements['payment-method'].value;
 
+            // 送出前先記下這筆訂單的品項與總額快照（cart 稍後會被清空）
+            const orderItemsSnapshot = cart.map(toGAItem);
+            const orderTotalSnapshot = getCartTotal();
+
+            // GA4：填寫付款資訊（選定付款方式並送出表單）
+            gaEvent('add_payment_info', {
+                currency: 'TWD',
+                value: orderTotalSnapshot,
+                payment_type: paymentMethod,
+                items: orderItemsSnapshot
+            });
+
             // UI 狀態：載入中
             const btn = form.querySelector('button[type="submit"]');
             const btnText = document.getElementById('btn-text');
@@ -580,6 +697,16 @@
             }
 
             closeCheckout();
+
+            // GA4：完成購買
+            const orderId = result.data?.[0]?.id ?? `local_${Date.now()}`;
+            gaEvent('purchase', {
+                transaction_id: String(orderId),
+                currency: 'TWD',
+                value: orderTotalSnapshot,
+                payment_type: paymentMethod,
+                items: orderItemsSnapshot
+            });
 
             // 準備成功訊息
             let msg = '';
@@ -640,6 +767,17 @@
             }, 2000);
         }
 
+    </script>
+
+    <!-- ===================== PWA：註冊 Service Worker ===================== -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(reg => console.log('✅ Service Worker 註冊成功：', reg.scope))
+                    .catch(err => console.warn('⚠️ Service Worker 註冊失敗：', err));
+            });
+        }
     </script>
 </body>
 </html>
