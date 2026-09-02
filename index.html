@@ -439,19 +439,22 @@
 
             // 更新側邊欄內容
             const cartContainer = document.getElementById('cart-items');
-            const emptyMsg = document.getElementById('empty-cart-msg');
             const checkoutBtn = document.getElementById('checkout-btn');
-            
+
             if (cart.length === 0) {
-                cartContainer.innerHTML = '';
-                cartContainer.appendChild(emptyMsg);
-                emptyMsg.style.display = 'block';
+                // 直接重新產生「購物車是空的」提示區塊，
+                // 不依賴既有 DOM 節點（因為上一次渲染已把它整個覆蓋掉了）
+                cartContainer.innerHTML = `
+                    <div class="text-center text-gray-400 mt-10" id="empty-cart-msg">
+                        <i class="fa-solid fa-cart-arrow-down text-4xl mb-3"></i>
+                        <p>購物車是空的，快去點些美食吧！</p>
+                    </div>
+                `;
                 checkoutBtn.disabled = true;
                 document.getElementById('cart-total').innerText = 'NT$ 0';
                 return;
             }
 
-            emptyMsg.style.display = 'none';
             checkoutBtn.disabled = false;
 
             cartContainer.innerHTML = cart.map(item => `
